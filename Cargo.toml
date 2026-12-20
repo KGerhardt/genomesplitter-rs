@@ -1,0 +1,23 @@
+[package]
+name = "genome_splitter"
+version = "0.1.0"
+edition = "2021"
+description = "TIR-Learner's genomeSplitter in Rust: the same chunk plan, emitted to memory or written as the same files"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+needletail = "0.7.3"
+rayon = "1"
+
+[lib]
+name = "genome_splitter"
+path = "src/lib.rs"
+
+[[bin]]
+name = "genome_splitter"
+path = "src/bin/genome_splitter.rs"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
