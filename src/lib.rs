@@ -199,6 +199,14 @@ pub struct Piece {
 }
 
 impl Piece {
+    /// A piece holding its own sequence, for callers that already have it in memory (the in-memory
+    /// detector APIs and the Python bindings). The sequence is uppercased, as [`chunks`] does.
+    pub fn in_memory(name: impl Into<String>, offset: u64, seq: &[u8]) -> Self {
+        let buf: Vec<u8> = seq.iter().map(|b| b.to_ascii_uppercase()).collect();
+        let range = 0..buf.len();
+        Piece { name: name.into(), offset, buf: Arc::new(buf), range }
+    }
+
     pub fn seq(&self) -> &[u8] {
         &self.buf[self.range.clone()]
     }
@@ -218,6 +226,15 @@ pub struct Chunk {
 impl Chunk {
     pub fn name(&self) -> String {
         self.plan.name()
+    }
+
+    /// A chunk of sequences already in memory, planned as one short group (as a chunk of whole
+    /// sequences is). `chunks` is still the way to read a genome; this is for callers handed
+    /// sequence directly.
+    pub fn in_memory<N: Into<String>, S: AsRef<[u8]>>(seqs: impl IntoIterator<Item = (N, S)>) -> Self {
+        let pieces: Vec<Piece> = seqs.into_iter().map(|(n, s)| Piece::in_memory(n, 0, s.as_ref())).collect();
+        let plan = Planned::Short { group: 0, seqs: pieces.iter().map(|p| p.name.clone()).collect() };
+        Chunk { plan, pieces }
     }
 }
 
@@ -370,5 +387,20 @@ mod tests {
         assert_eq!(header_name(b"chr1 desc"), b"chr1");
         assert_eq!(header_name(b"b\tTabbed"), b"b");
         assert_eq!(header_name(b"e|x;y"), b"e|x;y");
+    }
+}
+
+#[cfg(test)]
+mod in_memory_tests {
+    use super::*;
+
+    #[test]
+    fn in_memory_pieces_carry_their_sequence() {
+        let c = Chunk::in_memory([("a", b"acgt".as_ref()), ("b", b"TTnn".as_ref())]);
+        assert_eq!(c.pieces.len(), 2);
+        assert_eq!(c.pieces[0].seq(), b"ACGT");          // uppercased, as chunks() does
+        assert_eq!(c.pieces[1].seq(), b"TTNN");
+        assert_eq!(c.pieces[0].id(), "a;;0");
+        assert_eq!(c.name(), "short_chunk_0_offset_0");
     }
 }
